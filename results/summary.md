@@ -12,7 +12,7 @@
 | LoRA r=8 + 2048 negatives | 2 | 0.722 ± 0.001 | 0.919 ± 0.002 | 1 | 0.861 ± 0.007 | 0.977 ± 0.001 | 1 |
 | LoRA r=8 + 2048 neg + SigLIP | 1 | 0.721 | 0.918 | 1 | 0.871 | 0.976 | 1 |
 | full text tower | 1 | 0.721 | 0.919 | 1 | 0.861 | 0.975 | 1 |
-| full tower + 2048 negatives | 1 | 0.727 | 0.921 | 1 | 0.872 | 0.977 | 1 |
+| full tower + 2048 negatives | 3 | 0.724 ± 0.006 | 0.919 ± 0.003 | 1 | 0.865 ± 0.007 | 0.977 ± 0.002 | 1 |
 ### Batch size (projection-only)
 
 | config | seeds | t2i R@1 | t2i R@5 | t2i MedR | i2t R@1 | i2t R@5 | i2t MedR |
@@ -47,3 +47,11 @@
 | softmax | 2 | 0.722 ± 0.001 | 0.919 ± 0.002 | 1 | 0.861 ± 0.007 | 0.977 ± 0.001 | 1 |
 | softmax + learnable T | 1 | 0.722 | 0.919 | 1 | 0.866 | 0.976 | 1 |
 | SigLIP (sigmoid) | 1 | 0.721 | 0.918 | 1 | 0.871 | 0.976 | 1 |
+### Image preprocessing (full tower + 2048 negatives)
+
+| config | seeds | t2i R@1 | t2i R@5 | t2i MedR | i2t R@1 | i2t R@5 | i2t MedR |
+|---|---|---|---|---|---|---|---|
+| centre crop (stock CLIP) | 3 | 0.724 ± 0.006 | 0.919 ± 0.003 | 1 | 0.865 ± 0.007 | 0.977 ± 0.002 | 1 |
+| pad to square | 1 | 0.673 | 0.889 | 1 | 0.820 | 0.959 | 1 |
+| two overlapping squares | 3 | 0.738 ± 0.003 | 0.928 ± 0.001 | 1 | 0.879 ± 0.007 | 0.980 ± 0.003 | 1 |
+| pad + centre crop | 1 | 0.733 | 0.925 | 1 | 0.876 | 0.980 | 1 |

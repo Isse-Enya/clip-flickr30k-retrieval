@@ -31,7 +31,14 @@ LR_LABEL = {"lr1e-5": "1e-5", "u2": "5e-5", "lr3e-4": "3e-4"}
 NEG_LABEL = {"lora8": "128 (in-batch only)", "q2048": "2048", "q8192": "8192"}
 SMALL_BATCH_LABEL = {"bs32": "in-batch only", "bs32q2048": "+2048 gallery negatives"}
 LOSS_LABEL = {"q2048": "softmax", "temp": "softmax + learnable T", "siglip": "SigLIP (sigmoid)"}
-KNOWN = set(DEPTH_LABEL) | set(BATCH_LABEL) | set(LR_LABEL) | set(NEG_LABEL) | set(SMALL_BATCH_LABEL) | set(LOSS_LABEL) | {"u12q2048"}
+PREPROC_LABEL = {
+    "u12q2048": "centre crop (stock CLIP)",
+    "vpad_u12q2048": "pad to square",
+    "vtwo_u12q2048": "two overlapping squares",
+    "vpadcrop_u12q2048": "pad + centre crop",
+}
+KNOWN = (set(DEPTH_LABEL) | set(BATCH_LABEL) | set(LR_LABEL) | set(NEG_LABEL)
+         | set(SMALL_BATCH_LABEL) | set(LOSS_LABEL) | set(PREPROC_LABEL) | {"u12q2048"})
 
 # Ordered headline table: the progression from the frozen backbone to the best config.
 MAIN_ORDER = [
@@ -295,6 +302,7 @@ def main():
     text += sweep_table("Negative pool size (LoRA r=8)", NEG_LABEL, runs)
     text += sweep_table("Small batch rescued by gallery negatives (projection-only)", SMALL_BATCH_LABEL, runs)
     text += sweep_table("Loss and temperature (LoRA + 2048 negatives)", LOSS_LABEL, runs)
+    text += sweep_table("Image preprocessing (full tower + 2048 negatives)", PREPROC_LABEL, runs)
     print(text)
     with open(os.path.join(bootstrap.RESULTS, "summary.md"), "w", encoding="utf-8") as f:
         f.write("# Flickr30k retrieval results\n\n" + text + "\n")

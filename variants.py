@@ -14,6 +14,7 @@ evaluation only differ by which cache file they read.
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import bootstrap  # noqa: F401  (path setup)
 
@@ -78,28 +79,36 @@ VIEW_FNS = {"base": views_base, "pad": views_pad, "two": views_two, "padcrop": v
 VIEW_COUNT = {name: len(fn(Image.new("RGB", (300, 200)))) for name, fn in VIEW_FNS.items()}
 
 
+def _load_views(path, fn):
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        return [_TO_TENSOR(view) for view in fn(im)]
+
+
 @torch.no_grad()
-def encode_split(model, proc, part, variant, device="cuda", batch=48):
-    """Encode every image of a frame into (N, V, 512) L2-normalised features."""
+def encode_split(model, proc, part, variant, device="cuda", batch=128, workers=8):
+    """Encode every image of a frame into (N, V, 512) L2-normalised features.
+
+    Decoding and resizing happen on a thread pool: PIL releases the GIL, and doing
+    this serially leaves the GPU idle (measured at 2% utilisation).
+    """
     fn = VIEW_FNS[variant]
-    feats = [[] for _ in range(VIEW_COUNT[variant])]
+    n_views = VIEW_COUNT[variant]
     paths = list(part["img_path"])
-    for i in range(0, len(paths), batch):
-        chunk = paths[i : i + batch]
-        per_view = [[] for _ in feats]
-        for p in chunk:
-            with Image.open(p) as im:
-                im = im.convert("RGB")
-                for v, view in enumerate(fn(im)):
-                    per_view[v].append(_TO_TENSOR(view))
-        for v, tensors in enumerate(per_view):
-            pixel = torch.stack(tensors).to(device)
-            out = model.get_image_features(pixel_values=pixel, interpolate_pos_encoding=True)
-            if not isinstance(out, torch.Tensor):
-                out = out.pooler_output
-            feats[v].append(torch.nn.functional.normalize(out, dim=-1).half().cpu())
-        if i % (batch * 20) == 0:
-            print(f"  {i}/{len(paths)}", flush=True)
+    feats = [[] for _ in range(n_views)]
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for i in range(0, len(paths), batch):
+            chunk = paths[i : i + batch]
+            views = list(pool.map(lambda p: _load_views(p, fn), chunk))
+            for v in range(n_views):
+                pixel = torch.stack([view[v] for view in views]).to(device)
+                out = model.get_image_features(pixel_values=pixel, interpolate_pos_encoding=True)
+                if not isinstance(out, torch.Tensor):
+                    out = out.pooler_output
+                feats[v].append(torch.nn.functional.normalize(out, dim=-1).half().cpu())
+            if i % (batch * 8) == 0:
+                print(f"  {i}/{len(paths)}", flush=True)
     return torch.stack([torch.cat(f) for f in feats], dim=1)  # (N, V, 512)
 
 
