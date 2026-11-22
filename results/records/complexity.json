@@ -1,0 +1,26 @@
+{
+  "params": {
+    "vision": 87456000,
+    "text": 63165952,
+    "projections": 655360,
+    "total": 151277313
+  },
+  "flops": {
+    "image_224": 8817623040,
+    "text_77": 5959540736,
+    "convention": "1 MAC = 2 FLOPs, batch 1, fp32"
+  },
+  "latency_ms": {
+    "image_single": 7.803415000671521,
+    "text_single": 4.095689998939633,
+    "query_1k_gallery": 4.1360499992151745,
+    "image_batch128": 124.04610000085086,
+    "text_batch128": 94.20182000030763
+  },
+  "throughput": {
+    "image_single_per_s": 128.1490219235995,
+    "text_single_per_s": 244.1591039016376,
+    "image_batch128_per_s": 1031.8744402211921,
+    "text_batch128_per_s": 1358.7847878053947
+  }
+}

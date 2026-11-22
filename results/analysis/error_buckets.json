@@ -1,0 +1,237 @@
+{
+  "tag": "u4_s0",
+  "buckets": {
+    "short (<=8 words)": {
+      "zero_shot": {
+        "n": 1161,
+        "R@1": 0.508182601205857,
+        "R@5": 0.7631352282515074,
+        "R@10": 0.8415159345391904
+      },
+      "fine_tuned": {
+        "n": 1161,
+        "R@1": 0.611541774332472,
+        "R@5": 0.8673557278208441,
+        "R@10": 0.9362618432385874
+      }
+    },
+    "medium (9-13)": {
+      "zero_shot": {
+        "n": 2207,
+        "R@1": 0.5881286814680562,
+        "R@5": 0.8445854100589035,
+        "R@10": 0.9125509741730856
+      },
+      "fine_tuned": {
+        "n": 2207,
+        "R@1": 0.7045763479836883,
+        "R@5": 0.9102854553692795,
+        "R@10": 0.9537834164023561
+      }
+    },
+    "long (>=14)": {
+      "zero_shot": {
+        "n": 1632,
+        "R@1": 0.6427696078431373,
+        "R@5": 0.8713235294117647,
+        "R@10": 0.9252450980392157
+      },
+      "fine_tuned": {
+        "n": 1632,
+        "R@1": 0.7781862745098039,
+        "R@5": 0.9430147058823529,
+        "R@10": 0.9681372549019608
+      }
+    },
+    "mentions a person": {
+      "zero_shot": {
+        "n": 3781,
+        "R@1": 0.596932028563872,
+        "R@5": 0.8312615710129595,
+        "R@10": 0.8963237238825708
+      },
+      "fine_tuned": {
+        "n": 3781,
+        "R@1": 0.7188574451203386,
+        "R@5": 0.907167416027506,
+        "R@10": 0.949484263422375
+      }
+    },
+    "mentions a quantity": {
+      "zero_shot": {
+        "n": 1390,
+        "R@1": 0.576978417266187,
+        "R@5": 0.8201438848920863,
+        "R@10": 0.8913669064748202
+      },
+      "fine_tuned": {
+        "n": 1390,
+        "R@1": 0.6971223021582734,
+        "R@5": 0.9043165467625899,
+        "R@10": 0.9539568345323741
+      }
+    },
+    "mentions a scene": {
+      "zero_shot": {
+        "n": 1163,
+        "R@1": 0.5640584694754944,
+        "R@5": 0.8159931212381771,
+        "R@10": 0.8882201203783319
+      },
+      "fine_tuned": {
+        "n": 1163,
+        "R@1": 0.6741186586414445,
+        "R@5": 0.8942390369733448,
+        "R@10": 0.938950988822012
+      }
+    }
+  },
+  "overall": {
+    "zero_shot_R@1": 0.5874,
+    "fine_tuned_R@1": 0.707
+  },
+  "gains": 784,
+  "regressions": 186,
+  "regression_examples": [
+    {
+      "caption": "A young female student performing a downward kick to break a board held by her Karate instructor.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 5,
+      "predicted_img": 926,
+      "true_img": 2
+    },
+    {
+      "caption": "A boy and a girl holding hands while sitting on a shore.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 109,
+      "true_img": 16
+    },
+    {
+      "caption": "A woman in a striped shirt climbs up a mountain.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 588,
+      "true_img": 18
+    },
+    {
+      "caption": "This man bravely cuts down trees on the job.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 162,
+      "true_img": 26
+    },
+    {
+      "caption": "A group of asians smiling and eating.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 758,
+      "true_img": 27
+    },
+    {
+      "caption": "A man wearing a black sweater cooks food in a pan while standing in a cluttered kitchen.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 84,
+      "true_img": 48
+    },
+    {
+      "caption": "A man wearing bathing trunks is parasailing in the water.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 51,
+      "true_img": 53
+    },
+    {
+      "caption": "People happily walking along a street with palm trees in the background.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 4,
+      "predicted_img": 312,
+      "true_img": 62
+    },
+    {
+      "caption": "A man and a dog sit on a bench near a body of water.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 813,
+      "true_img": 63
+    },
+    {
+      "caption": "Two boys wearing red jackets are digging shovels into the dirt, the smaller boy in the yellow boots has a mohawk.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 7,
+      "predicted_img": 680,
+      "true_img": 64
+    },
+    {
+      "caption": "Two people dig with shovels at a playground by the ocean.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 6,
+      "predicted_img": 466,
+      "true_img": 64
+    },
+    {
+      "caption": "A woman is sitting with a basket of cloth, surrounded by cloth.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 892,
+      "true_img": 67
+    },
+    {
+      "caption": "Some of the people in the crowd are having a drink",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 692,
+      "true_img": 87
+    },
+    {
+      "caption": "A woman with a tag is pouring red wine in a glass",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 923,
+      "true_img": 88
+    },
+    {
+      "caption": "Three construction workers are digging a whole next to a wall in a field.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 680,
+      "true_img": 96
+    },
+    {
+      "caption": "A construction worker is driving heavy equipment at a work site.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 866,
+      "true_img": 101
+    },
+    {
+      "caption": "A man in an orange safety vest is using a piece of machinery.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 7,
+      "predicted_img": 208,
+      "true_img": 101
+    },
+    {
+      "caption": "Man in a blue jumpsuit attempts to repair an escalator.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 2,
+      "predicted_img": 135,
+      "true_img": 103
+    },
+    {
+      "caption": "A group of musicians are performing on a stage in front of a crowd.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 4,
+      "predicted_img": 286,
+      "true_img": 120
+    },
+    {
+      "caption": "A band on stage performing in front of a crowd.",
+      "zero_shot_rank": 1,
+      "fine_tuned_rank": 3,
+      "predicted_img": 286,
+      "true_img": 120
+    }
+  ]
+}

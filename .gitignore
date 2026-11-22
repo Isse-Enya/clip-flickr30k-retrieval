@@ -1,0 +1,29 @@
+# Datasets and model weights: re-download with download_assets.py (8.4 GB + 580 MB)
+data/
+models/
+my_images/
+
+# Project-local Python environment (pip is unusable in this sandbox, see README)
+.pylibs/
+.deps/
+.wheels/
+.venv/
+.tmp/
+
+# Jupyter runtime state
+.kernels/
+.jupyter_runtime/
+.ipython/
+
+# Derived artifacts that the scripts regenerate
+results/cache/
+results/checkpoints/
+results/frames/
+results/serve_*.pt
+results/*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+results/demo_*/
