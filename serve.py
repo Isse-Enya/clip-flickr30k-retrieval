@@ -22,6 +22,7 @@ Endpoints
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import socket
@@ -34,6 +35,7 @@ import bootstrap  # noqa: F401  (path setup)
 
 import pandas as pd
 import torch
+from PIL import Image
 
 import clip_utils
 import flickr_data
@@ -156,19 +158,28 @@ PAGE = """<!doctype html>
  .caps { padding:0 11px 11px; font-size:12px; color:#a9aebd; line-height:1.45; }
  .caps li { margin:2px 0; }
  .caps ul { margin:6px 0 0; padding-left:15px; }
+ .caprow { display:flex; align-items:center; gap:12px; margin-top:8px; padding:8px 12px;
+           background:#1a1d25; border:1px solid #232733; border-radius:10px; max-width:1100px; font-size:13px; }
+ .caprow .thumb { width:56px; height:56px; object-fit:cover; border-radius:6px; flex:none; }
 </style></head><body>
 <h1>Flickr30k 图文检索</h1>
-<div class="sub">冻结 CLIP 视觉塔，文本侧 LoRA + 2048 缓存负样本 · 输入英文描述，返回最相似的图片</div>
+<div class="sub">冻结 CLIP 视觉塔，文本侧 LoRA + 2048 缓存负样本</div>
 <div class="sub" id="gallery">{{GALLERY}}</div>
 <form id="f"><input id="q" type="text" placeholder="a woman in a pink coat walking a dog" autocomplete="off">
-<button id="b">检索</button></form>
+<button id="b">文搜图</button></form>
 <div class="hint">示例：two boys riding bicycles · a dog jumping into water · people sitting at a cafe</div>
+<div class="hint" style="margin-top:14px">
+  或者上传一张图，检索最匹配的描述（图搜文）：
+  <input type="file" id="fimg" accept="image/*" style="margin-left:6px;color:#8b90a0">
+</div>
 <div id="grid"></div>
+<div id="caps"></div>
 <script>
-const f=document.getElementById('f'),q=document.getElementById('q'),b=document.getElementById('b'),g=document.getElementById('grid');
+const f=document.getElementById('f'),q=document.getElementById('q'),b=document.getElementById('b'),
+      g=document.getElementById('grid'),caps=document.getElementById('caps'),fi=document.getElementById('fimg');
 f.addEventListener('submit',async e=>{
   e.preventDefault(); const text=q.value.trim(); if(!text) return;
-  b.disabled=true; g.innerHTML='';
+  b.disabled=true; g.innerHTML=''; caps.innerHTML='';
   try{
     const r=await fetch('/api/search?k=8&q='+encodeURIComponent(text));
     const d=await r.json();
@@ -180,6 +191,20 @@ f.addEventListener('submit',async e=>{
       </div>`).join('');
   }catch(err){ g.innerHTML='<div class="hint">请求失败：'+err+'</div>'; }
   finally{ b.disabled=false; }
+});
+fi.addEventListener('change',async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  g.innerHTML=''; caps.innerHTML='<div class="hint">正在检索…</div>';
+  try{
+    const buf=await file.arrayBuffer();
+    const r=await fetch('/api/search_by_image?k=5',
+      {method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:buf});
+    const d=await r.json();
+    if(d.error){ caps.innerHTML='<div class="hint">'+d.error+'</div>'; return; }
+    caps.innerHTML='<div class="hint">这张图最匹配的 '+d.results.length+' 条描述：</div>'+
+      d.results.map(x=>`<div class="caprow"><span class="score">${x.score.toFixed(3)}</span>
+        <img class="thumb" src="${x.img_url}"><span>${x.caption}</span></div>`).join('');
+  }catch(err){ caps.innerHTML='<div class="hint">请求失败：'+err+'</div>'; }
 });
 </script></body></html>
 """
@@ -198,6 +223,32 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/search_by_image":
+            return self._send(404, json.dumps({"error": "not found"}))
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 25_000_000:
+            return self._send(400, json.dumps({"error": "empty or oversized upload"}))
+        raw = self.rfile.read(length)
+        try:
+            image = Image.open(io.BytesIO(raw)).convert("RGB")
+        except Exception:
+            return self._send(400, json.dumps({"error": "unsupported image file"}))
+        k = min(int(parse_qs(parsed.query).get("k", ["5"])[0]), 20)
+        with torch.no_grad():
+            feat = clip_utils.encode_images(STATE["model"], STATE["proc"], [image])
+            scores, idx = (feat @ STATE["cap_feats"].T)[0].topk(k)
+        results = [
+            {
+                "score": float(s),
+                "caption": STATE["flat_caps"][int(i)],
+                "img_url": f"/img/{STATE['cap2img'][int(i)]}",
+            }
+            for s, i in zip(scores.tolist(), idx.tolist())
+        ]
+        return self._send(200, json.dumps({"results": results, "size": list(image.size)}))
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -279,6 +330,21 @@ def main():
 
     STATE.update(model=model, proc=proc, part=part, feats=feats, captions=captions,
                  tag=args.tag, split=args.split, image_size=224, source=source)
+
+    # Image->text direction needs every caption as a vector; the gallery here is
+    # small (5k captions for the test split), so encode once at startup.
+    import time
+
+    t0 = time.time()
+    flat_caps, cap2img = [], []
+    for img_idx, caps in enumerate(captions):
+        for cap in caps:
+            flat_caps.append(cap)
+            cap2img.append(img_idx)
+    STATE["flat_caps"] = flat_caps
+    STATE["cap2img"] = cap2img
+    STATE["cap_feats"] = clip_utils.encode_text(model, proc, flat_caps, device="cuda")
+    print(f"[captions] encoded {len(flat_caps)} captions in {time.time() - t0:.1f}s", flush=True)
 
     port = free_port(args.host, args.port)
     server = ThreadingHTTPServer((args.host, port), Handler)

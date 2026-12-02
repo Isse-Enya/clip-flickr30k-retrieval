@@ -96,8 +96,9 @@ python serve.py --port 8080 --host 0.0.0.0   # 局域网可访问（仅演示用
 显示文案优先读同目录下的 `captions.csv`（列为 `file,caption`，`file` 用相对路径或文件名），
 没有的话用文件名（下划线/连字符转空格）当标签。图片增删会自动使缓存失效。
 
-接口：`GET /`（页面）、`GET /api/search?q=...&k=8`、`GET /img/<n>`、`GET /api/status`。
-图像特征在首次启动时编码并缓存到 `results/serve_<source>.pt`，单次查询约 5–30 ms。
+接口：`GET /`（页面）、`GET /api/search?q=...&k=8`（文搜图）、
+`POST /api/search_by_image?k=5`（图搜文，请求体直接放图片字节）、`GET /img/<n>`、`GET /api/status`。
+图像特征在首次启动时编码并缓存到 `results/serve_<source>.pt`；描述向量在启动时一次性编码（test 划分 5000 条约 18 秒）。
 
 ## 8. 文件说明
 
