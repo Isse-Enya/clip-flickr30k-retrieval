@@ -27,3 +27,8 @@ __pycache__/
 *.pyc
 *.pyo
 results/demo_*/
+
+# Third-party sample images (Pixiv ranking) and the WD14 tagger weights:
+# local testing only, never redistributed.
+samples_pixiv/
+models/wd14/
