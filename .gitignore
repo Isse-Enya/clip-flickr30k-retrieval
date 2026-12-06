@@ -33,3 +33,4 @@ results/demo_*/
 samples_pixiv/
 models/wd14/
 samples_pixiv/_not_illust/
+paper/build*.txt

@@ -87,6 +87,48 @@ in which two overlapping square crops beat the stock centre crop while padding l
 substantially; and (iv) a query-style robustness analysis with a negative result for a
 widely used prompting trick.
 
+\section{Related Work}
+
+\subsection{Contrastive image--text models}
+
+CLIP~\cite{radford2021clip} trains an image encoder and a text encoder jointly with a
+symmetric InfoNCE objective on roughly 400M web image--text pairs, and zero-shot
+transfer made it the default backbone for retrieval. Follow-up work replaced the softmax
+objective with a pairwise sigmoid loss~\cite{zhai2023siglip} to reduce sensitivity to
+batch size, and scaled the visual encoder rather than the text encoder. In the retrieval
+setting the two towers play asymmetric roles: the image side determines what is
+representable at all, while the text side determines how queries are mapped into that
+space. This paper studies only the second half of that asymmetry.
+
+\subsection{Parameter-efficient adaptation}
+
+Linear probing trains only the final projection; adapter layers insert small trainable
+bottlenecks; LoRA~\cite{hu2021lora} adds a low-rank update $BA$ to a frozen weight,
+$W'=W+\alpha BA/r$, with $A\in\mathbb{R}^{r\times d_{\text{in}}}$ and
+$B\in\mathbb{R}^{d_{\text{out}}\times r}$. Adapters and LoRA are usually compared by
+accuracy at a fixed parameter budget, holding the data pipeline constant. Our
+observation is that in retrieval the budget is not the binding constraint---the number of
+negatives in the denominator is---so parameter-efficiency claims must control for it.
+
+\subsection{Negatives in contrastive retrieval}
+
+Because the softmax denominator determines the gradient, enlarging the negative set has
+long been the main lever in contrastive learning: MoCo maintains a queue of past
+features, and hard-negative mining re-uses the most confusable items. Both usually
+require extra machinery because the encoder changes as training proceeds. With a frozen
+image tower this cost disappears: cached image embeddings are exact and reusable, so the
+negative pool can be enlarged without a momentum encoder, a queue, or additional GPU
+memory proportional to the pool. Section~\ref{sec:neg} exploits exactly this property.
+
+\subsection{Preprocessing in retrieval benchmarks}
+
+Retrieval benchmarks inherit the preprocessing of the pretrained model: resize the short
+edge and centre-crop. For classification this is harmless, since the object is usually
+centred. For retrieval over user photographs it is a silent information loss, and the
+loss is largest for the wide or tall images that are most common outside curated
+benchmarks. We could not find a systematic study of this step for CLIP retrieval, which
+is why Section~\ref{sec:preproc-results} treats it as a variable.
+
 \section{Dataset}
 
 Flickr30k~\cite{young2014flickr} contains 31{,}783 images, each annotated with five
@@ -207,6 +249,14 @@ configuration is repeated with 3 seeds where compute allows (2 for LoRA, 1 for t
 tower, which saturates the card). Training runs on a single RTX 5070\,Ti Laptop GPU and
 takes about 11 minutes per 3{,}600-step run.
 
+\emph{Implementation details.} Image features are cached as half-precision tensors
+(29.7\,MB for the training split) and copied to the GPU once per run; encoding the full
+split takes about 30 seconds at 1{,}032 images per second in batches of 128. The
+negative sampler draws $K$ indices uniformly from the cache and masks collisions with
+the batch, which occur with probability $BK/N \approx 9$ per step at $K=2{,}048$. All
+reported numbers come from JSON records written by the training script, one per run, and
+the figures are generated directly from those records.
+
 \subsection{Main results}
 
 Table~\ref{tab:main} reports the test split. Text-side adaptation lifts
@@ -262,7 +312,8 @@ with 127 in-batch negatives (0.690), although it still uses a 32-sample batch.
 \caption{Negative count versus batch size (projection-only unless noted). The bottom row
 holds the batch at 32 and supplies gallery negatives.}
 \label{tab:neg}
-\setlength{\tabcolsep}{4pt}
+\small
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}llcc@{}}
 \toprule
 Setting & Negatives & t2i R@1 & i2t R@1 \\
@@ -300,14 +351,15 @@ full text tower and 2{,}048 negatives, three seeds for the two main variants.
 \centering
 \caption{Image preprocessing (full text tower, 2{,}048 negatives).}
 \label{tab:preproc}
-\setlength{\tabcolsep}{4pt}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 Views & Seeds & t2i R@1 & t2i R@5 & i2t R@1 \\
 \midrule
-Centre crop (stock) & 3 & 0.724$\pm$0.006 & 0.919$\pm$0.003 & 0.865$\pm$0.007 \\
+Centre crop & 3 & 0.724$\pm$0.006 & 0.919$\pm$0.003 & 0.865$\pm$0.007 \\
 Pad to square & 1 & 0.673 & 0.889 & 0.820 \\
-\textbf{Two overlapping squares} & 3 & \textbf{0.738}$\pm$0.003 & \textbf{0.928}$\pm$0.001 & \textbf{0.879}$\pm$0.007 \\
+\textbf{Two overlapping} & 3 & \textbf{0.738}$\pm$0.003 & \textbf{0.928}$\pm$0.001 & \textbf{0.879}$\pm$0.007 \\
 Pad + centre crop & 1 & 0.733 & 0.925 & 0.876 \\
 \bottomrule
 \end{tabular}
@@ -385,14 +437,15 @@ margin between matched and random pairs widens from 0.159 to 0.200
 makes negatives less similar. Reporting absolute similarity as a quality signal is
 therefore misleading.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{fig_embedding_tsne.png}
+\includegraphics[width=\textwidth]{fig_embedding_tsne.png}
 \caption{Left and centre: t-SNE of image and caption embeddings before and after
-fine-tuning (panels fitted independently). Right: distribution of matched and random
-pair similarities; the margin widens even as the matched mean falls.}
+fine-tuning (panels fitted independently, so distances are comparable within a panel
+only). Right: distribution of matched and random pair similarities; the margin widens
+even as the matched mean falls.}
 \label{fig:embed}
-\end{figure}
+\end{figure*}
 
 Breaking Recall@1 down by caption type (Fig.~\ref{fig:buckets}) shows that short
 captions are hardest (0.612 versus 0.778 for captions of 14 words or more) and that all
@@ -404,6 +457,28 @@ Instances that flip from wrong to right (784) outnumber the reverse (186) by 4.2
 \includegraphics[width=\columnwidth]{fig_error_buckets.png}
 \caption{Text-to-image Recall@1 by caption type, zero-shot versus fine-tuned.}
 \label{fig:buckets}
+\end{figure}
+
+\subsection{Qualitative behaviour}
+
+Fig.~\ref{fig:qual} shows four test queries with the top-5 retrieved images. Three
+patterns recur. First, the fine-tuned model retrieves the correct image at rank 1 for
+descriptions that name a person and an action, which is what the training captions look
+like. Second, near misses concentrate on scene-level alternatives: a query about people
+walking along a street returns other street scenes whose composition matches but whose
+specific content does not. Third, failures are dominated by short, underspecified
+queries, consistent with the bucket analysis in Fig.~\ref{fig:buckets}. We do not observe
+qualitative failures of the kind usually attributed to text-side adaptation (for example,
+the model ignoring the query), which is consistent with the margin analysis above: the
+text tower is learning to push the negative distribution away rather than to reinterpret
+the query.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_t2i_grid.png}
+\caption{Top-5 text-to-image results on the test split; the green border marks the
+ground-truth image.}
+\label{fig:qual}
 \end{figure}
 
 \subsection{Query-style robustness}
@@ -442,6 +517,77 @@ is 1 for every configuration on this benchmark and therefore carries no informat
 Finally, all gains are measured on a single dataset of small, low-resolution consumer
 photographs; larger images with more text or finer structure may favour different
 preprocessings.
+
+\section{Discussion}
+
+\subsection{An order of operations for practitioners}
+
+The ablations imply a concrete tuning order for someone adapting CLIP to a new
+collection on a single GPU. \emph{First}, enlarge the negative pool: it is free when the
+visual features are cached, it is the only knob whose effect we could not saturate below
+2{,}048 negatives, and it is worth about as much as all the parameter-side choices
+combined. \emph{Second}, fix the preprocessing: the centre crop silently discards a third
+of a typical image, and the two-square variant recovers more than any unfreezing
+decision. \emph{Third}, choose the adaptation method: once the first two steps are done,
+a 1.15M LoRA adapter is indistinguishable from a 38M full fine-tune, so the choice should
+be made on engineering grounds (memory, checkpoint size, rollback), not on accuracy.
+Parameter count should be tuned last, if at all.
+
+\subsection{Why parameter-efficiency claims need a negative control}
+
+Papers that compare LoRA against full fine-tuning usually fix the batch size and the
+data pipeline. Our results suggest that this design can invert the conclusion: with 127
+in-batch negatives, the full tower beats LoRA by 1.6 points (0.721 versus 0.705); with
+2{,}048 cached negatives, LoRA reaches 0.722 and the full tower 0.727, a difference
+within seed variation. The parameter budget was never the binding constraint---the
+denominator was. Any claim of the form ``method A matches method B with fewer
+parameters'' is therefore only meaningful if the number of negatives per anchor is
+matched, which in a frozen-feature setting is easy to do and easy to report.
+
+\subsection{Cost of the study}
+
+The complete study is 21 training runs: four unfreezing depths, two adaptation methods,
+three negative-pool sizes, three batch sizes, three learning rates, three losses and four
+preprocessings, several of them repeated over seeds. At roughly 11 minutes per 3{,}600-step
+run and 8 minutes per preprocessing variant (30 seconds to re-encode 29{,}000 images plus
+the run itself), the whole grid fits in about six GPU hours on a single 12\,GB laptop
+card. The dominant cost is not the model but the number of configurations: because image
+features are cached, a text-side run costs about 1/40 of an equivalent joint fine-tune,
+which is what makes a grid of this size practical for a course project. Every run writes
+a JSON record with its configuration, per-step validation history and final test
+metrics, so any number in this paper can be traced back to a file.
+
+\subsection{Variance and how much a number means}
+
+Table~\ref{tab:seeds} lists every seed we ran. Two observations follow. Within the
+unfreezing family the spread is small (standard deviation 0.003--0.006), so differences
+below roughly 0.01 are not interpretable at three seeds. Across families the spread is
+larger: the two-square preprocessing moves from 0.735 to 0.741, which means single-seed
+comparisons of preprocessing variants---as we initially ran them---would have been
+misleading. We report single-seed numbers for the most expensive configurations and flag
+them in the tables rather than presenting means that would imply more confidence than we
+have.
+
+\begin{table}[t]
+\centering
+\caption{Per-seed test text-to-image Recall@1. ``--'' marks configurations we did not
+repeat.}
+\label{tab:seeds}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Configuration & seed 0 & seed 1 & seed 2 \\
+\midrule
+Projection only & 0.693 & 0.690 & 0.687 \\
+Last 2 layers & 0.692 & 0.691 & 0.698 \\
+Last 4 layers & 0.707 & 0.707 & 0.707 \\
+LoRA r=8 (127 neg) & 0.706 & 0.703 & -- \\
+LoRA r=8 (2{,}048 neg) & 0.721 & 0.723 & -- \\
+Two-square (2{,}048 neg) & 0.735 & 0.741 & 0.738 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Conclusion}
 

@@ -1,0 +1,70 @@
+\relax 
+\citation{radford2021clip}
+\citation{young2014flickr}
+\citation{hu2021lora}
+\citation{radford2021clip}
+\citation{zhai2023siglip}
+\citation{hu2021lora}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Contrastive image--text models}{1}{}\protected@file@percent }
+\citation{young2014flickr}
+\citation{zhai2023siglip}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Parameter-efficient adaptation}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Negatives in contrastive retrieval}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-D}}Preprocessing in retrieval benchmarks}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Dataset}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Method}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Frozen visual tower and feature cache}{2}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Aspect ratios of the 29{,}000 training images (long edge / short edge).}}{2}{}\protected@file@percent }
+\newlabel{tab:aspect}{{I}{2}{}{table.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Text-side adaptation}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Negatives from the frozen gallery}{2}{}\protected@file@percent }
+\newlabel{sec:neg}{{\mbox  {IV-C}}{2}{}{subsection.4.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Preprocessing variants}{2}{}\protected@file@percent }
+\newlabel{sec:preproc}{{\mbox  {IV-D}}{2}{}{subsection.4.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}Experiments}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Setup}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Main results}{3}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Test-set retrieval, mean $\pm $ std over seeds. ``neg'' is the number of negatives per caption.}}{3}{}\protected@file@percent }
+\newlabel{tab:main}{{II}{3}{}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Negative count versus batch size (projection-only unless noted). The bottom row holds the batch at 32 and supplies gallery negatives.}}{3}{}\protected@file@percent }
+\newlabel{tab:neg}{{III}{3}{}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Ablation: negatives, not batch size}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Ablation: image preprocessing}{3}{}\protected@file@percent }
+\newlabel{sec:preproc-results}{{\mbox  {V-D}}{3}{}{subsection.5.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Image preprocessing (full text tower, 2{,}048 negatives).}}{4}{}\protected@file@percent }
+\newlabel{tab:preproc}{{IV}{4}{}{table.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Test Recall@1 by configuration. Error bars are one standard deviation across seeds where more than one seed exists.}}{4}{}\protected@file@percent }
+\newlabel{fig:bars}{{1}{4}{}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Complexity}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-F}}Where the gains come from}{4}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Validation Recall@1 during training for the unfreezing family, mean over three seeds with a $\pm 1$ std band where available.}}{4}{}\protected@file@percent }
+\newlabel{fig:curves}{{2}{4}{}{figure.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Model complexity and latency (fp32, batch 1 unless noted).}}{4}{}\protected@file@percent }
+\newlabel{tab:complexity}{{V}{4}{}{table.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-G}}Qualitative behaviour}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-H}}Query-style robustness}{4}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Left and centre: t-SNE of image and caption embeddings before and after fine-tuning (panels fitted independently, so distances are comparable within a panel only). Right: distribution of matched and random pair similarities; the margin widens even as the matched mean falls.}}{5}{}\protected@file@percent }
+\newlabel{fig:embed}{{3}{5}{}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Text-to-image Recall@1 by caption type, zero-shot versus fine-tuned.}}{5}{}\protected@file@percent }
+\newlabel{fig:buckets}{{4}{5}{}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Top-5 text-to-image results on the test split; the green border marks the ground-truth image.}}{5}{}\protected@file@percent }
+\newlabel{fig:qual}{{5}{5}{}{figure.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces Query style (t2i R@1 / R@5, test split).}}{5}{}\protected@file@percent }
+\newlabel{tab:style}{{VI}{5}{}{table.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-I}}Limitations}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Discussion}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-A}}An order of operations for practitioners}{5}{}\protected@file@percent }
+\bibcite{radford2021clip}{1}
+\bibcite{young2014flickr}{2}
+\bibcite{hu2021lora}{3}
+\bibcite{zhai2023siglip}{4}
+\@writefile{lot}{\contentsline {table}{\numberline {VII}{\ignorespaces Per-seed test text-to-image Recall@1. ``--'' marks configurations we did not repeat.}}{6}{}\protected@file@percent }
+\newlabel{tab:seeds}{{VII}{6}{}{table.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-B}}Why parameter-efficiency claims need a negative control}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-C}}Cost of the study}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-D}}Variance and how much a number means}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{6}{}\protected@file@percent }
+\gdef \@abspage@last{6}
