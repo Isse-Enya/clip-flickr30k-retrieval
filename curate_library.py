@@ -21,7 +21,7 @@ import shutil
 import bootstrap  # noqa: F401  (path setup)
 
 LIB = os.path.join(bootstrap.ROOT, "samples_pixiv")
-TAGS = os.path.join(bootstrap.ROOT, "tagged", "pixiv240", "tags.json")
+TAGS = os.path.join(bootstrap.ROOT, "tagged", "pixiv_all", "tags.json")
 REJECT_DIR = os.path.join(LIB, "_not_illust")
 
 
@@ -71,3 +71,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
