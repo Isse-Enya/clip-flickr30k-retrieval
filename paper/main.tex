@@ -1,0 +1,489 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{url}
+
+\graphicspath{{../results/figures/}}
+
+\begin{document}
+
+\title{What Actually Drives Text-Side Adaptation of CLIP?\\
+A Controlled Study on Flickr30k Image--Text Retrieval}
+
+\author{
+\IEEEauthorblockN{Anonymous Author}
+\IEEEauthorblockA{Department of Computer Science\\
+University Name\\
+City, Country}
+}
+
+\maketitle
+
+\begin{abstract}
+Parameter-efficient adaptation of vision--language models is usually reported as a
+single number: fine-tune the text encoder, keep the image encoder frozen, and quote
+the recall. This paper asks which of the many design choices behind that number
+actually matter. We freeze the visual tower of CLIP ViT-B/32, precompute its image
+embeddings once, and vary only the text side on Flickr30k: the number of unfrozen
+transformer layers, a LoRA adapter, the size of the negative pool, the loss, and the
+image preprocessing. On the 1{,}000-image test split, text-side adaptation raises
+text-to-image Recall@1 from 0.587 to 0.738 (+15.1 points). Three findings are
+counter-intuitive. First, parameter count is nearly irrelevant once negatives are
+plentiful: a 1.15M-parameter LoRA adapter with 2{,}048 gallery negatives (0.722)
+matches a fully unfrozen 38M-parameter text tower trained with in-batch negatives
+(0.721). Second, batch size is not the causal variable behind the well-known
+``larger batch helps'' effect: a batch of 32 with 2{,}048 cached negatives (0.692)
+reproduces a batch of 128 with in-batch negatives (0.690). Third, the largest single
+gain after fine-tuning comes not from the model but from the resize step: the stock
+centre crop discards about one third of the width of the median Flickr30k image, and
+replacing it with two overlapping square crops adds +1.4 points, whereas padding to a
+square \emph{loses} 5.1 points. We report a full complexity budget (151.3M parameters,
+8.82 GFLOPs per image) and a query-style robustness analysis showing that keyword
+queries cost 5.5 points and that the ``a photo of'' prompt trick does not recover them.
+\end{abstract}
+
+\begin{IEEEkeywords}
+image--text retrieval, CLIP, parameter-efficient fine-tuning, LoRA, hard negatives,
+Flickr30k, contrastive learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Contrastive image--text models such as CLIP~\cite{radford2021clip} provide a shared
+embedding space in which retrieval reduces to a nearest-neighbour search. Adapting such
+a model to a target collection is usually done on the text side only, because the visual
+tower is expensive to train and its features can be cached. The recipe is deceptively
+simple---freeze the image encoder, fine-tune the text encoder, report recall---which
+makes it easy to attribute improvements to the wrong cause.
+
+This paper is a controlled study of that recipe on Flickr30k~\cite{young2014flickr}.
+We hold the visual representation fixed by construction: image features are computed
+once and never change, so every number reported here isolates a text-side or
+preprocessing decision. Concretely we ask four questions:
+
+\begin{itemize}
+\item \textbf{How much of the text tower should be trained?} A linear probe, the last
+$k$ transformer layers, or the whole encoder?
+\item \textbf{Does parameter efficiency cost accuracy?} Is a LoRA adapter~\cite{hu2021lora}
+competitive with full unfreezing?
+\item \textbf{Is ``larger batch'' really about the batch?} Or about the number of
+negatives in the contrastive denominator?
+\item \textbf{How much of the remaining error is in the model at all}, rather than in
+the resize-and-crop step that precedes it?
+\end{itemize}
+
+Our contributions are: (i) an ablation that separates the effect of trainable
+parameters from the effect of negative count, showing the latter dominates; (ii) a
+demonstration that gallery negatives drawn from the frozen feature cache are free and
+close most of the gap between a 1.15M adapter and a 38M full fine-tune; (iii) a
+preprocessing comparison motivated by measurement of the dataset's aspect ratios,
+in which two overlapping square crops beat the stock centre crop while padding loses
+substantially; and (iv) a query-style robustness analysis with a negative result for a
+widely used prompting trick.
+
+\section{Dataset}
+
+Flickr30k~\cite{young2014flickr} contains 31{,}783 images, each annotated with five
+crowd-written captions. We use the official split: 29{,}000 training, 1{,}014
+validation and 1{,}000 test images. No image, and therefore no caption, crosses a split
+boundary; all five captions of an image stay in that image's split.
+
+Two properties of the data matter for what follows. First, the images are small: the
+most common original sizes are $500\times333$ and $500\times375$, so the long edge is
+around 500 pixels. Second, they are almost never square: the median aspect ratio
+(long over short edge) is 1.49, only 2.9\% of the training images are within 5\% of
+square, and 51.6\% fall between 1.40 and 1.60 (Table~\ref{tab:aspect}).
+
+\begin{table}[t]
+\centering
+\caption{Aspect ratios of the 29{,}000 training images (long edge / short edge).}
+\label{tab:aspect}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Aspect ratio & Images & Share \\
+\midrule
+1.00--1.05 & 854 & 2.9\% \\
+1.05--1.20 & 940 & 3.2\% \\
+1.20--1.40 & 10{,}761 & 37.1\% \\
+1.40--1.60 & 14{,}952 & 51.6\% \\
+1.60--2.00 & 1{,}294 & 4.5\% \\
+$>$2.00 & 199 & 0.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The stock CLIP transform resizes the short edge to 224 and centre-crops, which for a
+3:2 image discards $1-224/336=33\%$ of the width. Section~\ref{sec:preproc} treats this
+as a variable rather than a constant.
+
+\section{Method}
+
+\subsection{Frozen visual tower and feature cache}
+
+The visual encoder is never updated. We encode the training split once and store
+$z^{I}_{i}\in\mathbb{R}^{512}$, an $\ell_2$-normalised embedding per image (29{,}000
+$\times$ 512 in half precision, 29.7\,MB). Every training run therefore consumes
+cached features, and the cost of an epoch is a text-side forward and backward pass
+only. This also means a preprocessing change invalidates the cache and requires both
+re-encoding and retraining; we account for that cost when comparing variants.
+
+\subsection{Text-side adaptation}
+
+Let $g_\theta$ be the text encoder with the projection head that maps into the shared
+512-dimensional space. We compare three families of trainable subsets:
+
+\begin{itemize}
+\item \textbf{Projection only}: only $W_{t}\in\mathbb{R}^{512\times512}$ is trained
+(0.26M parameters).
+\item \textbf{Last $k$ layers}: the last $k$ transformer blocks plus the final layer
+norm and $W_t$ ($k=2$: 6.57M, $k=4$: 12.87M, $k=12$: 38.09M). Token embeddings
+(25.3M) remain frozen; with 29{,}000 captions they cannot be relearned without
+destroying the pretrained lexical semantics.
+\item \textbf{LoRA}: rank-8 adapters on every linear layer of the text tower
+(1.15M parameters), base weights frozen.
+\end{itemize}
+
+Training uses the symmetric InfoNCE objective. For a batch of $B$ captions and their
+$B$ images, with $\tau$ the (fixed) CLIP temperature,
+\begin{equation}
+\mathcal{L} = \tfrac{1}{2}\Big[
+\mathrm{CE}\big(\tfrac{1}{\tau}T I^{\top}, y\big) +
+\mathrm{CE}\big(\tfrac{1}{\tau}I T^{\top}, y\big)\Big],\quad y=\mathrm{arange}(B).
+\end{equation}
+
+\subsection{Negatives from the frozen gallery}
+\label{sec:neg}
+
+Because the image side is cached, additional negatives are free. At each step we draw
+$K$ images uniformly from the full training cache and append them to the similarly
+matrix of the text$\to$image direction:
+\begin{equation}
+s_{ij} = \max_{v} \; \langle t_i, i_{jv}\rangle,\qquad j \in \mathcal{B}\cup\mathcal{N},
+\end{equation}
+where $\mathcal{N}$ is the sampled negative set and $v$ indexes preprocessing views
+(Section~\ref{sec:preproc}). Entries of $\mathcal{N}$ that coincide with the batch's own
+image are masked out. The image$\to$text direction keeps the in-batch block, so the two
+directions remain comparable with earlier work. We also test a sigmoid (SigLIP-style)
+pairwise loss~\cite{zhai2023siglip} in place of the softmax.
+
+\subsection{Preprocessing variants}
+\label{sec:preproc}
+
+All variants produce one or more $224\times224$ views per image, encoded by the same
+frozen tower:
+
+\begin{itemize}
+\item \textbf{centre}: resize the short edge to 224, centre crop (stock CLIP).
+\item \textbf{pad}: resize the long edge to 224, pad to a square with the dataset mean
+colour.
+\item \textbf{two}: resize the width to 224 and take two squares anchored at opposite
+ends. They cover the whole image exactly when $1 \le r \le 2$, with overlap
+$(2-r)\cdot224$ pixels.
+\item \textbf{pad+crop}: the padded view and the centre crop.
+\end{itemize}
+
+Multi-view images use max-pooling over views, for training and evaluation alike.
+Changing the views changes the cached features, so each variant is retrained from
+scratch with everything else held fixed.
+
+\section{Experiments}
+
+\subsection{Setup}
+
+All runs use AdamW with weight decay 0.01, cosine decay with 10\% warm-up, batch size
+128, and a fixed budget of 3{,}600 optimisation steps (about 16 epochs) so that runs
+with different batch sizes receive the same number of updates. The learning rate is
+$10^{-4}$ for the projection-only setting, $5\times10^{-5}$ for $k=2$,
+$2\times10^{-5}$ for $k=4$ and $10^{-5}$ for $k=12$. Gradient checkpointing is enabled
+for LoRA and full-tower runs, which otherwise exhaust a 12\,GB card. Model selection
+uses the validation split only; the test split is scored once per run. Each
+configuration is repeated with 3 seeds where compute allows (2 for LoRA, 1 for the full
+tower, which saturates the card). Training runs on a single RTX 5070\,Ti Laptop GPU and
+takes about 11 minutes per 3{,}600-step run.
+
+\subsection{Main results}
+
+Table~\ref{tab:main} reports the test split. Text-side adaptation lifts
+text-to-image Recall@1 from 0.587 to 0.727--0.738 depending on the configuration, and
+image-to-text Recall@1 from 0.795 to 0.861--0.879.
+
+\begin{table}[t]
+\centering
+\caption{Test-set retrieval, mean $\pm$ std over seeds. ``neg'' is the number of
+negatives per caption.}
+\label{tab:main}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Configuration & Trainable & Seeds & neg & t2i R@1 & i2t R@1 \\
+\midrule
+Zero-shot CLIP & 0 & -- & 127 & 0.587 & 0.795 \\
+Projection only & 0.26M & 3 & 127 & 0.690$\pm$0.003 & 0.834$\pm$0.006 \\
+Last 2 layers & 6.57M & 3 & 127 & 0.694$\pm$0.004 & 0.833$\pm$0.007 \\
+Last 4 layers & 12.87M & 3 & 127 & 0.707$\pm$0.000 & 0.838$\pm$0.008 \\
+LoRA r=8 & 1.15M & 2 & 127 & 0.705$\pm$0.002 & 0.851$\pm$0.001 \\
+LoRA r=8 & 1.15M & 2 & 2048 & \textbf{0.722}$\pm$0.001 & 0.861$\pm$0.007 \\
+LoRA + SigLIP & 1.15M & 1 & 2048 & 0.721 & \textbf{0.871} \\
+Full text tower & 38.09M & 1 & 127 & 0.721 & 0.861 \\
+Full tower & 38.09M & 1 & 2048 & \textbf{0.727} & \textbf{0.872} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The headline comparison is between the last two rows and the LoRA rows. A 38M-parameter
+full fine-tune with in-batch negatives reaches 0.721; a 1.15M-parameter LoRA adapter with
+2{,}048 cached negatives reaches 0.722 with no measurable variance across two seeds. The
+parameter difference (33$\times$) buys nothing on text-to-image recall once the negative
+pool is large enough. Parameter count does matter within the unfreezing family---0.690
+(projection only), 0.694 ($k=2$), 0.707 ($k=4$), 0.721 (full)---but the step from 12.87M
+to 38.09M buys 1.4 points while the step from 1.15M to 12.87M buys 0.2.
+
+Replacing the softmax over in-batch items with a pairwise sigmoid loss changes little on
+text-to-image (0.721 versus 0.722) but improves image-to-text by 1.0 point (0.871 versus
+0.861). We do not have multiple seeds for that configuration and treat the finding as
+suggestive.
+
+\subsection{Ablation: negatives, not batch size}
+
+Table~\ref{tab:neg} separates the two variables. In the standard setting, increasing the
+batch from 32 to 256 improves text-to-image Recall@1 by 3.3 points. The natural reading
+is that larger batches help. The last row contradicts it: a batch of 32 with 2{,}048
+gallery negatives reaches 0.692, statistically indistinguishable from a batch of 128
+with 127 in-batch negatives (0.690), although it still uses a 32-sample batch.
+
+\begin{table}[t]
+\centering
+\caption{Negative count versus batch size (projection-only unless noted). The bottom row
+holds the batch at 32 and supplies gallery negatives.}
+\label{tab:neg}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Setting & Negatives & t2i R@1 & i2t R@1 \\
+\midrule
+Batch 32 & 31 in-batch & 0.661$\pm$0.005 & 0.806$\pm$0.009 \\
+Batch 128 & 127 in-batch & 0.690$\pm$0.003 & 0.834$\pm$0.006 \\
+Batch 256 & 255 in-batch & 0.694$\pm$0.002 & 0.846$\pm$0.001 \\
+\midrule
+Batch 32 + gallery & 2{,}047 & \textbf{0.692} & 0.831 \\
+\midrule
+LoRA, in-batch & 127 & 0.705$\pm$0.002 & 0.851$\pm$0.001 \\
+LoRA + gallery & 2{,}047 & \textbf{0.722}$\pm$0.001 & 0.861$\pm$0.007 \\
+LoRA + gallery & 8{,}191 & 0.719 & 0.857 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The effect saturates: growing the pool from 2{,}048 to 8{,}191 negatives does not help
+(0.719 versus 0.722), and i2t slightly degrades. We conclude that the widely reported
+benefit of large batches in contrastive retrieval is a statement about the number of
+negatives in the denominator, not about batch size per se, and that with a frozen
+feature cache the negative pool can be enlarged independently of memory.
+
+The learning rate sweep is flat in the useful region: $10^{-5}$ and $5\times10^{-5}$
+both give 0.694 for the last-2-layer configuration, while $3\times10^{-4}$ collapses to
+0.659. Learning rate is not a meaningful tuning knob here once it is small enough.
+
+\subsection{Ablation: image preprocessing}
+\label{sec:preproc-results}
+
+Table~\ref{tab:preproc} applies the variants of Section~\ref{sec:preproc}, each with a
+full text tower and 2{,}048 negatives, three seeds for the two main variants.
+
+\begin{table}[t]
+\centering
+\caption{Image preprocessing (full text tower, 2{,}048 negatives).}
+\label{tab:preproc}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Views & Seeds & t2i R@1 & t2i R@5 & i2t R@1 \\
+\midrule
+Centre crop (stock) & 3 & 0.724$\pm$0.006 & 0.919$\pm$0.003 & 0.865$\pm$0.007 \\
+Pad to square & 1 & 0.673 & 0.889 & 0.820 \\
+\textbf{Two overlapping squares} & 3 & \textbf{0.738}$\pm$0.003 & \textbf{0.928}$\pm$0.001 & \textbf{0.879}$\pm$0.007 \\
+Pad + centre crop & 1 & 0.733 & 0.925 & 0.876 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two overlapping squares improve text-to-image Recall@1 by 1.4 points and image-to-text
+by 1.4 points over the stock centre crop, with non-overlapping seed ranges
+(0.735--0.741 versus 0.717--0.728). Padding to a square is the worst option by a wide
+margin ($-5.1$): the content is preserved but each object is shrunk by up to 1.5$\times$
+and one third of the tile is a constant colour, which is evidently harder for the frozen
+encoder than losing the image borders. Combining padding with the centre crop recovers
+most of the loss (0.733) but still trails the two-square variant.
+
+Part of the two-square advantage is a protocol effect: taking the maximum over two views
+gives each image two chances. We measured this in the frozen model: the two views score
+0.547 and 0.573 individually and 0.593 when max-pooled, so roughly 0.02 of the zero-shot
+gap is the extra draw; the net zero-shot gain over the centre crop is 0.006. After
+fine-tuning the gap widens to 0.014, which suggests the text tower learns to exploit the
+second view rather than only benefiting from the extra chance.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_bars.png}
+\caption{Test Recall@1 by configuration. Error bars are one standard deviation across
+seeds where more than one seed exists.}
+\label{fig:bars}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_curves.png}
+\caption{Validation Recall@1 during training for the unfreezing family, mean over three
+seeds with a $\pm1$ std band where available.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Complexity}
+
+Table~\ref{tab:complexity} reports the model's cost. FLOPs count multiply-adds as two
+operations for a single sample at $224\times224$ (image) and 77 tokens (text), measured
+with PyTorch's FLOP counter.
+
+\begin{table}[t]
+\centering
+\caption{Model complexity and latency (fp32, batch 1 unless noted).}
+\label{tab:complexity}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Parameters, visual tower & 87.46M \\
+Parameters, text tower & 63.17M \\
+Parameters, projections & 0.66M \\
+Parameters, total & 151.28M \\
+FLOPs, image $224^2$ & 8.82G \\
+FLOPs, text 77 tokens & 5.96G \\
+Latency, image encoder & 7.80\,ms (128 img/s) \\
+Latency, text encoder & 4.10\,ms (244 captions/s) \\
+Latency, query over 1k gallery & 4.14\,ms (242 q/s) \\
+Throughput, images (batch 128) & 1{,}032 img/s \\
+Throughput, captions (batch 128) & 1{,}359 captions/s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Where the gains come from}
+
+Fine-tuning changes the geometry of the embedding space in a way that is easy to
+misread. The mean cosine between an image and its own caption \emph{drops} from 0.322 to
+0.263, yet retrieval improves by 13 points. The reason is that the negative distribution
+moves further: the mean cosine to a random caption falls from 0.163 to 0.063, so the
+margin between matched and random pairs widens from 0.159 to 0.200
+(Fig.~\ref{fig:embed}). Contrastive training does not make positives more similar; it
+makes negatives less similar. Reporting absolute similarity as a quality signal is
+therefore misleading.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_embedding_tsne.png}
+\caption{Left and centre: t-SNE of image and caption embeddings before and after
+fine-tuning (panels fitted independently). Right: distribution of matched and random
+pair similarities; the margin widens even as the matched mean falls.}
+\label{fig:embed}
+\end{figure}
+
+Breaking Recall@1 down by caption type (Fig.~\ref{fig:buckets}) shows that short
+captions are hardest (0.612 versus 0.778 for captions of 14 words or more) and that all
+buckets improve by 10--13 points, so the gain is broad rather than concentrated.
+Instances that flip from wrong to right (784) outnumber the reverse (186) by 4.2 to 1.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_error_buckets.png}
+\caption{Text-to-image Recall@1 by caption type, zero-shot versus fine-tuned.}
+\label{fig:buckets}
+\end{figure}
+
+\subsection{Query-style robustness}
+
+Benchmarks feed the model dataset captions; users type keywords. We rewrite the test
+captions into three user-like styles and re-run retrieval with the same images
+(Table~\ref{tab:style}). Keyword queries cost 5.5 points; the widely recommended
+``a photo of'' prefix does not help and slightly hurts, presumably because the text
+tower was fine-tuned on captions rather than on zero-shot classification prompts.
+Truncating captions to six words destroys retrieval (0.305), but that reflects broken
+syntax rather than a realistic query.
+
+\begin{table}[t]
+\centering
+\caption{Query style (t2i R@1 / R@5, test split).}
+\label{tab:style}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & caption & keywords & kw + ``a photo of'' & first 6 words \\
+\midrule
+Zero-shot & 0.587/0.834 & 0.525/0.783 & 0.542/0.795 & 0.235/0.460 \\
+Fine-tuned & \textbf{0.727/0.921} & \textbf{0.672/0.890} & 0.668/0.892 & 0.305/0.558 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Limitations}
+
+The visual tower is never trained, so the reported numbers bound what text-side
+adaptation alone can achieve; joint fine-tuning would likely move both margins. Several
+configurations (full tower, SigLIP, padding variants) have a single seed, and the
+0.722 versus 0.727 difference between LoRA and the full tower is within the seed
+variation we observe elsewhere, so we do not claim that one is better. The median rank
+is 1 for every configuration on this benchmark and therefore carries no information.
+Finally, all gains are measured on a single dataset of small, low-resolution consumer
+photographs; larger images with more text or finer structure may favour different
+preprocessings.
+
+\section{Conclusion}
+
+We studied what actually drives text-side adaptation of CLIP for image--text retrieval
+when the visual tower is frozen. The main lesson is that the number of trainable
+parameters is a poor predictor of accuracy once the contrastive denominator is large:
+a 1.15M-parameter LoRA adapter with negatives drawn from the frozen feature cache
+matches a 38M-parameter full text-tower fine-tune. The second lesson is that
+preprocessing is not a preprocessing detail: the stock resize-and-centre-crop discards a
+third of the width of a typical image, and two overlapping square views recover
+1.4 points where padding loses five. A third, negative, lesson is that prompting tricks
+borrowed from zero-shot classification do not transfer to a fine-tuned retrieval model.
+We release the code, per-run records and all figures used in this paper.
+
+\section*{Acknowledgment}
+The author thanks the course staff for the assignment framing that motivated the
+ablation on negative pool size.
+
+\begin{thebibliography}{9}
+
+\bibitem{radford2021clip}
+A.~Radford, J.~W.~Kim, C.~Hallacy, A.~Ramesh, G.~Goh, S.~Agarwal, G.~Sastry,
+A.~Askell, P.~Mishkin, J.~Clark, G.~Krueger, and I.~Sutskever,
+``Learning transferable visual models from natural language supervision,''
+in \emph{Proc. ICML}, 2021, pp. 8748--8763.
+
+\bibitem{young2014flickr}
+P.~Young, A.~Lai, M.~Hodosh, and J.~Hockenmaier,
+``From image descriptions to visual denotations: New similarity metrics for semantic
+inference over event descriptions,''
+\emph{Trans. Assoc. Comput. Linguistics}, vol.~2, pp. 67--78, 2014.
+
+\bibitem{hu2021lora}
+E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen,
+``LoRA: Low-rank adaptation of large language models,''
+in \emph{Proc. ICLR}, 2022.
+
+\bibitem{zhai2023siglip}
+X.~Zhai, B.~Mustafa, A.~Kolesnikov, and L.~Beyer,
+``Sigmoid loss for language image pre-training,''
+in \emph{Proc. ICCV}, 2023, pp. 11975--11986.
+
+\end{thebibliography}
+
+\end{document}
