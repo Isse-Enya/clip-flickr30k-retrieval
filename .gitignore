@@ -32,3 +32,4 @@ results/demo_*/
 # local testing only, never redistributed.
 samples_pixiv/
 models/wd14/
+samples_pixiv/_not_illust/

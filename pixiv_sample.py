@@ -13,6 +13,7 @@ Writes samples_pixiv/img_*.jpg and metadata.json (title, author, artist tags).
 import argparse
 import json
 import os
+import re
 import time
 import urllib.request
 
@@ -40,6 +41,7 @@ def main():
     ap.add_argument("--pages", type=int, default=1)
     ap.add_argument("--n", type=int, default=240)
     ap.add_argument("--include-r18", action="store_true")
+    ap.add_argument("--size", default="1200x1200", help="Pixiv CDN size, e.g. 480x960 or 1200x1200")
     ap.add_argument("--proxy", default=None, help="optional, e.g. http://127.0.0.1:7897")
     args = ap.parse_args()
 
@@ -82,9 +84,10 @@ def main():
         name = f"img_{i:03d}.jpg"
         path = os.path.join(OUT, name)
         if not os.path.exists(path):
+            url = re.sub(r"/c/\\d+x\\d+/", f"/c/{args.size}/", item["url"])
             try:
                 with open(path, "wb") as f:
-                    f.write(get(item["url"]))
+                    f.write(get(url))
             except Exception as exc:
                 print(f"  {name} failed: {type(exc).__name__}")
                 continue
