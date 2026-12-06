@@ -52,6 +52,7 @@ def prep(image, size):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--images", default=os.path.join(bootstrap.ROOT, "samples_pixiv"))
+    ap.add_argument("--out", default=None, help="where to write tags.json (default: inside --images)")
     ap.add_argument("--threshold", type=float, default=None, help="override every category threshold")
     ap.add_argument("--top", type=int, default=12)
     args = ap.parse_args()
@@ -65,17 +66,25 @@ def main():
     names, cats = load_tags()
     thresholds = {k: (args.threshold if args.threshold else v) for k, v in DEFAULT_THRESHOLDS.items()}
 
-    files = sorted(f for f in os.listdir(args.images) if f.lower().endswith((".jpg", ".png", ".webp")))
+    files = sorted(f for f in os.listdir(args.images)
+                   if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp")))
     meta_path = os.path.join(args.images, "metadata.json")
     meta = {}
     if os.path.exists(meta_path):
         with open(meta_path, encoding="utf-8") as f:
             meta = {m["file"]: m for m in json.load(f)}
+    out_dir = args.out or args.images
 
     out = []
+    skipped = []
     for name in files:
-        with Image.open(os.path.join(args.images, name)) as im:
-            probs = session.run(None, {input_name: prep(im, size)})[0][0]
+        try:
+            with Image.open(os.path.join(args.images, name)) as im:
+                probs = session.run(None, {input_name: prep(im, size)})[0][0]
+        except Exception as exc:
+            skipped.append(name)
+            print(f"  [skip] {name}: {type(exc).__name__}", flush=True)
+            continue
 
         hits = {"general": [], "character": [], "rating": []}
         for idx, p in enumerate(probs):
@@ -102,10 +111,11 @@ def main():
             "pixiv_tags": info.get("pixiv_tags", []),
         })
 
-    dst = os.path.join(args.images, "tags.json")
+    dst = os.path.join(out_dir, "tags.json")
+    os.makedirs(out_dir, exist_ok=True)
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"\n{len(out)} images tagged -> {dst}")
+    print(f"\n{len(out)} images tagged -> {dst}" + (f"  ({len(skipped)} unreadable skipped)" if skipped else ""))
 
 
 if __name__ == "__main__":
